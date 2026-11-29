@@ -1,4 +1,4 @@
-FROM golang:1.26 AS build
+FROM golang:1.27 AS build
 
 WORKDIR /usr/src/app
 
@@ -10,9 +10,13 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/moviehat ./cmd/mov
 
 FROM debian:bookworm-slim
 
+# install curl for healthchecks
+# TODO: pass versions as a parameter
+RUN apt-get update && apt-get --no-install-recommends -y install curl=7.88.1* && rm -rf /var/lib/apt/lists/*
+
 RUN useradd --system --create-home --home-dir /app appuser \
-    && mkdir -p /data \
-    && chown -R appuser:appuser /app /data
+  && mkdir -p /data \
+  && chown -R appuser:appuser /app /data
 
 WORKDIR /app
 ENV ADDR=0.0.0.0:8080
