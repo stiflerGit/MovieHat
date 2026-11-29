@@ -136,19 +136,22 @@ func run(ctx context.Context, config Config) error {
 
 	gatewayHandler := gateway.New(authHandler, userHandler, sessionHandler, listHandler, movieHandler, gateway.WithLogger(logger), gateway.WithInvitationBaseURL(frontendInvitationURL))
 
-	path, handler := gatewayv1connect.NewGatewayServiceHandler(
+	gatewayServicePath, gatewayServiceHandler := gatewayv1connect.NewGatewayServiceHandler(
 		gatewayHandler,
 		connect.WithInterceptors(
 			validate.NewInterceptor(),
 		),
 	)
 
+	healthServicePath, healthHandler := grpchealth.NewHandler(grpchealth.NewStaticChecker(gatewayv1connect.GatewayServiceName))
+
 	publicProcedures := map[string]bool{
 		gatewayv1connect.GatewayServiceSignUpProcedure: true,
 		gatewayv1connect.GatewayServiceSignInProcedure: true,
+		healthServicePath: true,
 	}
 
-	handler = authn.NewMiddleware(func(ctx context.Context, req *http.Request) (any, error) {
+	gatewayServiceHandler = authn.NewMiddleware(func(ctx context.Context, req *http.Request) (any, error) {
 		procedure, ok := authn.InferProcedure(req.URL)
 		if ok && publicProcedures[procedure] {
 			return nil, nil
@@ -165,11 +168,11 @@ func run(ctx context.Context, config Config) error {
 		}
 
 		return session.Session, nil
-	}).Wrap(handler)
+	}).Wrap(gatewayServiceHandler)
 
 	mux := http.NewServeMux()
-	mux.Handle(path, handler)
-	mux.Handle(grpchealth.NewHandler(grpchealth.NewStaticChecker(gatewayv1connect.GatewayServiceName)))
+	mux.Handle(gatewayServicePath, gatewayServiceHandler)
+	mux.Handle(healthServicePath, healthHandler)
 
 	p := new(http.Protocols)
 
